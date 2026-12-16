@@ -1,0 +1,7 @@
+{
+    "stylua.targetReleaseVersion": "latest",
+    "robloxLsp.diagnostics.globals": [
+        "Content"
+    ],
+    "C_Cpp.errorSquiggles": "disabled"
+}

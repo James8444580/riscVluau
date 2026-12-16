@@ -1,0 +1,17 @@
+# Project place file
+/riscVluau.rbxlx
+
+# Roblox Studio lock files
+/*.rbxlx.lock
+/*.rbxl.lock
+
+
+/src/client/Programs/doom/*.wad
+/src/client/Programs/doom/wadchunks/
+
+/src.zip
+
+/src/client/Programs/tests/Converter/*.elf
+/src/client/Programs/tests/Converter/*.bin
+/src/client/Programs/tests/Converter/*.map
+sourcemap.json
