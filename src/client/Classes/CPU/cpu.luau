@@ -1206,10 +1206,12 @@ function CPU.OnLoad()
 			--0x00000073,
 		}
 		--Load program
+		print(`Program size {#program} lines`)
 		for i, instruction in ipairs(program) do
 			local address = PCBASE + (i - 1) * 4
 			memory.write(address, 4, instruction, false)
 		end
+		print("Program loaded")
 		for i, instruction in ipairs(trapHandler) do
 			local address = PCBASE + (i - 1) * 4 + 0x100
 			memory.write(address, 4, instruction, false)

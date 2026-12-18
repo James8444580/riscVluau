@@ -4,7 +4,7 @@ local memory = require(script.Parent.memory.memory)
 local screen = require(script.Parent.screen)
 
 local BASE = 0x100B0000
-local IMAGE_SIZE = 160 * 120 * 4
+local IMAGE_SIZE = screen.HEIGHT * screen.WIDTH * 4
 
 local sourceAddress = 0
 local imageLength = 0
@@ -45,7 +45,5 @@ function imageDevice.write(address, bytecount, value, signed)
 		clearColor = value
 	end
 end
-
-imageDevice.name = "Image Device"
 
 return imageDevice

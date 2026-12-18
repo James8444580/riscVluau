@@ -3,5 +3,5 @@
     "robloxLsp.diagnostics.globals": [
         "Content"
     ],
-    "C_Cpp.errorSquiggles": "disabled"
+    "C_Cpp.errorSquiggles": "enabled"
 }

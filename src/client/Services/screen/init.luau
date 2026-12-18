@@ -8,9 +8,7 @@ local framebuffer = buffer.create(SIZE)
 screen.dirty = false
 screen.WIDTH = WIDTH
 screen.HEIGHT = HEIGHT
-
 function screen.write(address, bytecount, value, signed)
-	--print("SCREEN WRITE:", string.format("0x%X", address), value)
 	local offset = address - BASE
 	if bytecount == 4 then
 		buffer.writeu32(framebuffer, offset, value)

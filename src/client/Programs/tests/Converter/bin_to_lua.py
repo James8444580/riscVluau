@@ -3,7 +3,7 @@ with open("program.bin", "rb") as f:
 
 print("raw size:", len(data), "bytes")
 
-data += b"\x00" * (-len(data) % 4)  # must come BEFORE the check
+data += b"\x00" * (-len(data) % 4)
 
 print("padded size:", len(data), "bytes")
 

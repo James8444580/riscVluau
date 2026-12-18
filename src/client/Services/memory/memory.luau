@@ -78,18 +78,17 @@ end
 local RAM_BASE = 0x80000000
 local RAM_SIZE = buffer.len(storage)
 
-function memory.copyToBuffer(destination: buffer, sourceAddress: number, bytecount: number)
+function memory.copyToBuffer(destination: buffer, sourceAddress: number, bytecount: number, destOffset: number?)
 	local offset = sourceAddress - RAM_BASE
 
 	if offset < 0 or offset + bytecount > RAM_SIZE then
 		error("Image source is outside RAM")
 	end
 
-	if buffer.len(destination) < bytecount then
+	if buffer.len(destination) + (destOffset or 0) < bytecount then
 		error("Destination buffer is too small")
 	end
-
-	buffer.copy(destination, 0, storage, offset, bytecount)
+	buffer.copy(destination, destOffset or 0, storage, offset, bytecount)
 end
 function memory.OnLoad()
 	--test

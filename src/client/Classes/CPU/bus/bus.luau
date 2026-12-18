@@ -4,6 +4,7 @@ local root = script.Parent.Parent.Parent.Parent
 local ImageDevice = require(script.Parent.Parent.Parent.Parent.Services.ImageDevice)
 local clock = require(script.Parent.Parent.Parent.Parent.Services.clock)
 local displayControl = require(script.Parent.Parent.Parent.Parent.Services.displayControl)
+local dma = require(script.Parent.Parent.Parent.Parent.Services.dma)
 local gpu = require(script.Parent.Parent.Parent.Parent.Services.gpu)
 local rng = require(script.Parent.Parent.Parent.Parent.Services.rng)
 local screen = require(root.Services.screen)
@@ -24,6 +25,7 @@ local memorymap = {
 	{ start = 0x100B0000, endloc = 0x100B000F, device = ImageDevice },
 	{ start = 0x100A0000, endloc = 0x100A001F, device = gpu },
 	{ start = 0x10090000, endloc = 0x10090003, device = rng },
+	{ start = 0x100C0000, endloc = 0x100CFFFF, device = dma },
 }
 
 function bus.new()
