@@ -4,7 +4,7 @@
 local memory = {}
 
 memory.BASE = 0x80000000
-memory.SIZE = 1024 * 1024 * 32
+memory.SIZE = 1024 * 1024 * 64
 local storage = buffer.create(memory.SIZE)
 memory.storage = storage
 local writei8, writei16, writei32, writeu8, writeu16, writeu32 =

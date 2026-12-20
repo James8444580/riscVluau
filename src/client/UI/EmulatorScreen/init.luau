@@ -43,11 +43,11 @@ function Emulator.OnLoad()
 			local r = bit32.band(pixel, 0x00FF0000)
 			local g = bit32.band(pixel, 0x0000FF00)
 			local b = bit32.band(pixel, 0x000000FF)
-			local a = bit32.band(pixel, 0xFF000000)
 
-			buffer.writeu32(convertedBuffer, offset, bit32.bor(bit32.lshift(b, 16), g, bit32.rshift(r, 16), a))
+			-- RGBA byte order, alpha forced opaque
+			buffer.writeu32(convertedBuffer, offset, bit32.bor(0xFF000000, bit32.lshift(b, 16), g, bit32.rshift(r, 16)))
 		end
-		editableImage:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(WIDTH, HEIGHT), framebuffer)
+		editableImage:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(WIDTH, HEIGHT), convertedBuffer)
 
 		screen.dirty = false
 	end

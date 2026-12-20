@@ -4,7 +4,9 @@ local program = require(script.Parent.Parent.Parent.Programs.tests.Converter.pro
 local memory = require(script.Parent.Parent.Parent.Services.memory.memory)
 local busmodule = require(script.Parent.bus.bus)
 local loader = require(script.Parent.loader)
+local loadprogramchunks = require(script.Parent.loadprogramchunks)
 local CPU = {}
+local LOADDOOM = true
 local PCBASE = 0x80000000
 local TrapCauseEnum = {
 	InstructionAddressMisaligned = 0,
@@ -18,6 +20,8 @@ local TrapCauseEnum = {
 	StoreAddressMisaligned = 6,
 	StoreAccessFault = 7,
 }
+local storage, RAM_SIZE = memory.storage, memory.SIZE
+local readu32, writeu32, readu8, writeu8 = buffer.readu32, buffer.writeu32, buffer.readu8, buffer.writeu8
 local band = bit32.band
 local bytetomask = {
 	[1] = 0xFF,
@@ -145,6 +149,7 @@ function CPU.new()
 	initialisecsrregister()
 	--#region
 	local IR = 0
+	local trapraised = false
 	local pc = PCBASE
 	local nextpc = PCBASE
 	local cachehit = false
@@ -427,12 +432,22 @@ function CPU.new()
 				end,
 				[0x2] = function()
 					--Lw
-					busread(4, true)
+					local offset = band(regs[rs1] + immediate, 0xFFFFFFFF) - 0x80000000
+					if offset >= 0 and offset <= RAM_SIZE - 4 then
+						regs[rd] = readu32(storage, offset)
+					else
+						busread(4, true)
+					end
 					--debugprint(regs[rd], "LW")
 				end,
 				[0x4] = function()
 					-- LBU 1 byte zero extend
-					busread(1, false)
+					local offset = band(regs[rs1] + immediate, 0xFFFFFFFF) - 0x80000000
+					if offset >= 0 and offset <= RAM_SIZE - 1 then
+						regs[rd] = readu8(storage, offset)
+					else
+						busread(1, true)
+					end
 					--debugprint(regs[rd], "LBU")
 				end,
 				[0x5] = function()
@@ -564,7 +579,7 @@ function CPU.new()
 					end
 					--Read
 					local oldValue = self.csrregister[csraddress]
-					if oldValue == false or self.trapRaised then
+					if oldValue == false or trapraised then
 						return
 					end
 					local newValue = regs[rs1]
@@ -577,7 +592,7 @@ function CPU.new()
 					)]]
 
 					self.csrregister[csraddress] = newValue
-					if self.trapRaised then
+					if trapraised then
 						return
 					end
 					regs[rd] = oldValue
@@ -593,7 +608,7 @@ function CPU.new()
 
 					local csraddress = GetCsrAddress()
 					local old = self.csrregister[csraddress]
-					if old == false or self.trapRaised then
+					if old == false or trapraised then
 						return
 					end
 					local rs1val: number = regs[rs1]
@@ -602,7 +617,7 @@ function CPU.new()
 							return
 						end
 						self.csrregister[csraddress] = bit32.bor(old, rs1val)
-						if self.trapRaised then
+						if trapraised then
 							return
 						end
 					end
@@ -617,7 +632,7 @@ function CPU.new()
 					local csraddress = GetCsrAddress()
 
 					local old = self.csrregister[csraddress]
-					if old == false or self.trapRaised then
+					if old == false or trapraised then
 						return
 					end
 					local rs1val: number = regs[rs1]
@@ -628,7 +643,7 @@ function CPU.new()
 						end
 
 						self.csrregister[csraddress] = band(old, bit32.bnot(rs1val))
-						if self.trapRaised then
+						if trapraised then
 							return
 						end
 					end
@@ -647,12 +662,12 @@ function CPU.new()
 					end
 					local immediate = GetCSRImmediate()
 					local oldValue = self.csrregister[csraddress]
-					if oldValue == false or self.trapRaised then
+					if oldValue == false or trapraised then
 						return
 					end
 
 					self.csrregister[csraddress] = immediate
-					if self.trapRaised then
+					if trapraised then
 						return
 					end
 					regs[rd] = oldValue
@@ -669,13 +684,13 @@ function CPU.new()
 						return
 					end
 					local old = self.csrregister[csraddress]
-					if old == false or self.trapRaised then
+					if old == false or trapraised then
 						return
 					end
 					if immediate ~= 0 then
 						self.csrregister[csraddress] = bit32.bor(old, immediate)
 					end
-					if self.trapRaised then
+					if trapraised then
 						return
 					end
 					regs[rd] = old
@@ -689,7 +704,7 @@ function CPU.new()
 
 					local csraddress = GetCsrAddress()
 					local old = self.csrregister[csraddress]
-					if old == false or self.trapRaised then
+					if old == false or trapraised then
 						return
 					end
 
@@ -699,7 +714,7 @@ function CPU.new()
 						end
 						self.csrregister[csraddress] = band(old, bit32.bnot(immediate))
 					end
-					if self.trapRaised then
+					if trapraised then
 						return
 					end
 					regs[rd] = old
@@ -709,9 +724,7 @@ function CPU.new()
 		[0x0F] = {
 			type = "I",
 			instruction = {
-				[0x0] = function()
-					-- FENCE: no-op for this single-hart emulator
-				end,
+				[0x0] = function() end,
 			},
 		},
 		[0x33] = {
@@ -840,15 +853,24 @@ function CPU.new()
 			instruction = {
 				[0x0] = function()
 					--SB
-					buswrite(1, false)
+					local off = band(regs[rs1] + immediate, 0xFFFFFFFF) - 0x80000000
+					if off >= 0 and off <= RAM_SIZE - 1 then
+						writeu8(storage, off, regs[rs2])
+					else
+						buswrite(1, false)
+					end
 				end,
 				[0x1] = function()
 					--SH
 					buswrite(2, false)
 				end,
-				[0x2] = function()
-					--SW
-					buswrite(4, false)
+				[0x2] = function() -- SW
+					local offset = band(regs[rs1] + immediate, 0xFFFFFFFF) - 0x80000000
+					if offset >= 0 and offset <= RAM_SIZE - 4 then
+						writeu32(storage, offset, regs[rs2])
+					else
+						buswrite(4, false)
+					end
 				end,
 			},
 		},
@@ -936,12 +958,12 @@ function CPU.new()
 	self.PrivilegeMode = PrivilegeMode.U
 	self.trapHandler = PCBASE + 0x100
 	self.instructionisalignedtrap = false
-	self.trapRaised = false
-	local instructioncache = {}
+	trapraised = false
+	local instructioncache = table.create(262144)
 	--debugprint("Trap handler:", string.format("0x%08X", self.trapHandler))
 	local idx = 0
 	local function fetch()
-		self.trapRaised = false
+		trapraised = false
 		pc = nextpc
 		idx = bit32.rshift(pc - PCBASE, 2) + 1
 		local c = instructioncache[idx]
@@ -962,7 +984,7 @@ function CPU.new()
 		end
 		local instruction, trap = bus:read(pc, 4, false)
 		if trap or instruction == nil then
-			self.trapRaised = true
+			trapraised = true
 			return false
 		end
 
@@ -1106,8 +1128,8 @@ function CPU.new()
 		while true do
 			local t = os.clock()
 
-			while os.clock() - t < 0.014 do
-				for _ = 1, 500 do
+			while os.clock() - t < 0.18 do
+				for _ = 1, 5000 do
 					if not fetch() then
 						warn("Fetching error")
 						break
@@ -1119,12 +1141,12 @@ function CPU.new()
 					end
 
 					regs[0] = 0
-					if self.trapRaised then
+					if trapraised then
 						--checkTrap(self, 4, 0x80000001)
 						break
 					end
 				end
-				totalInstr += 500 -- counts per chunk, not per instruction
+				totalInstr += 5000 -- counts per chunk, not per instruction
 			end
 
 			totalTime += os.clock() - t
@@ -1141,7 +1163,7 @@ function CPU.new()
 		warn("Ran through the functions")
 	end
 	function self:raisetrap(cause: number, value: number)
-		self.trapRaised = true
+		trapraised = true
 		self.csrregister[0x341] = pc -- mepc
 		self.csrregister[0x342] = cause -- mcause
 		self.csrregister[0x343] = value -- mtval
@@ -1191,7 +1213,7 @@ end
 function CPU.OnLoad()
 	--	debugprint("start")
 	loader.loadChunks(script.Parent.Parent.Parent.Programs.doom.wadchunks, 0x80800000)
-	local WAD_SIZE = 4196020
+	local WAD_SIZE = 22218796
 	local offset = 0x80800000 - memory.BASE
 	local sum = 0
 	for i = 0, WAD_SIZE - 1 do
@@ -1201,20 +1223,28 @@ function CPU.OnLoad()
 	print("wad magic", buffer.readstring(memory.storage, offset, 4))
 	if true then
 		--0x00000073 - halt
-		local trapHandler = {
-			--0x30200073, -- mret
-			--0x00000073,
-		}
 		--Load program
 		print(`Program size {#program} lines`)
-		for i, instruction in ipairs(program) do
-			local address = PCBASE + (i - 1) * 4
-			memory.write(address, 4, instruction, false)
-		end
-		print("Program loaded")
-		for i, instruction in ipairs(trapHandler) do
-			local address = PCBASE + (i - 1) * 4 + 0x100
-			memory.write(address, 4, instruction, false)
+		if not LOADDOOM then
+			for i, instruction in ipairs(program) do
+				local address = PCBASE + (i - 1) * 4
+				memory.write(address, 4, instruction, false)
+			end
+			print("Program loaded")
+		else
+			local program = loadprogramchunks.Load()
+			local programSize = buffer.len(program)
+
+			assert(programSize % 4 == 0, "Program size is not word-aligned")
+			--load doom program
+			for instruction_offset = 0, programSize - 1, 4 do
+				local instruction = buffer.readu32(program, instruction_offset)
+				local address = PCBASE + instruction_offset
+
+				memory.write(address, 4, instruction, false)
+			end
+
+			print("Program loaded:", programSize, "bytes")
 		end
 		local value = memory.read(PCBASE, 4, false)
 		debugprint("RAM first instruction:", string.format("0x%08X", value))

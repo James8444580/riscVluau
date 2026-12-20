@@ -15,3 +15,10 @@ _start:
     call main
     mv a1, a0
     ecall
+
+.section .text
+.globl _exit
+_exit:
+    mv a1, a0       
+    ecall
+3:  j 3b

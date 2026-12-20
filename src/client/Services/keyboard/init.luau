@@ -52,7 +52,11 @@ local KEY_BITS = {
 	-- Modifiers
 	[Enum.KeyCode.LeftShift] = 0xB6,
 	[Enum.KeyCode.RightShift] = 0xB6,
-
+	[Enum.KeyCode.Space] = 0xA2, -- KEY_USE (was string.byte(" "))
+	[Enum.KeyCode.LeftControl] = 0xA3, -- KEY_FIRE
+	[Enum.KeyCode.RightControl] = 0xA3, -- KEY_FIRE
+	[Enum.KeyCode.LeftAlt] = 0xB8, -- KEY_RALT, strafe modifier
+	[Enum.KeyCode.RightAlt] = 0xB8,
 	-- Punctuation
 	[Enum.KeyCode.Minus] = string.byte("-"),
 	[Enum.KeyCode.Equals] = string.byte("="),
@@ -128,7 +132,7 @@ end
 function keyboardintercepter.read(address: number, bytecount, signed)
 	local offset: number = address - KEYBOARD_BASE
 	if offset == 0x00 then
-		return if head > tail then 1 else 0
+		return if head > tail then 0 else 1
 	elseif offset == 0x04 then
 		if head > tail then
 			return 0

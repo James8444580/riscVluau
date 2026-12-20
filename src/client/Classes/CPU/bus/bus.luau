@@ -16,9 +16,9 @@ local bus = {}
 local RAM_START = memory.BASE
 local RAM_END = RAM_START + memory.SIZE - 1
 local memorymap = {
-	{ start = RAM_START, endloc = RAM_END, device = memory },
+	{ start = RAM_START, endloc = RAM_END - 1, device = memory },
 	{ start = 0x10080000, endloc = 0x10080003, device = clock },
-	{ start = 0x10020000, endloc = 0x10020003, device = Keyboard },
+	{ start = 0x10020000, endloc = 0x10020007, device = Keyboard },
 	{ start = 0x10040000, endloc = 0x1007E7FF, device = screen },
 	{ start = 0x10010000, endloc = 0x1001000B, device = uart },
 	{ start = 0x10030000, endloc = 0x1003000B, device = displayControl },

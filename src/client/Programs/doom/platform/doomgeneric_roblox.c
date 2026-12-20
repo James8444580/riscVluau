@@ -1,6 +1,10 @@
+#include "../doomgeneric/i_video.h"
 #include "../doomgeneric/doomgeneric.h"
 #include "dma.h"
 #include <stdint.h>
+#include <stdio.h>
+#include <i_video.h>
+#define CMAP256
 #define TIMER (*(volatile uint32_t*)0x10080000)
 #define KEYBOARD_BASE 0x10020000u
 #define KEYBOARD_STATUS (*(volatile uint32_t *)(KEYBOARD_BASE + 0x00))
@@ -8,20 +12,19 @@
 
 void DG_Init(void){}
 void DG_SetWindowTitle(const char *title){}
-
 void DG_DrawFrame(void)
 {
-    uint32_t frame_size =
-        DOOMGENERIC_RESX *
-        DOOMGENERIC_RESY *
-        sizeof(pixel_t);
+    if (palette_changed) {
+        DMA_SOURCE  = (uint32_t)(uintptr_t)colors;
+        DMA_LENGTH  = 256 * 4;
+        DMA_COMMAND = 3;                 // load palette
+        palette_changed = false;
+    }
 
-    DMA_SOURCE = (uint32_t)(uintptr_t)DG_ScreenBuffer;
+    DMA_SOURCE      = (uint32_t)(uintptr_t)DG_ScreenBuffer;
     DMA_DESTINATION = 0;
-    DMA_LENGTH = frame_size;
-    DMA_DEST_MODE = 1;
-
-    DMA_COMMAND = 1;
+    DMA_LENGTH      = DOOMGENERIC_RESX * DOOMGENERIC_RESY;   // 64000 bytes, 1 byte per pixel
+    DMA_COMMAND     = 4;                 // draw indexed frame
 }
 void DG_SleepMs(uint32_t ms){
     uint32_t start = TIMER /1000;
@@ -39,4 +42,5 @@ int DG_GetKey(int* pressed, unsigned char* key){
     uint32_t event = KEYBOARD_DATA;
     *key = event & 0xFF;
     *pressed = event >> 8 & 1;
+    return 1;
 }

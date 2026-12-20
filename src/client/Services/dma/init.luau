@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 local dma = {}
 local memory = require(script.Parent.memory.memory)
 local screen = require(script.Parent.screen)
@@ -21,6 +23,9 @@ local reset = 2
 --
 local memorybuffer = memory.storage
 local memorybase = memory.BASE
+local loadPalette = 3
+local drawIndexed = 4
+local palette = table.create(256, 0)
 local function executeCommand(cmd)
 	if cmd == startTransfer then
 		if write_framebuffersetting ~= 0 and write_framebuffersetting ~= 1 then
@@ -43,6 +48,17 @@ local function executeCommand(cmd)
 		source_address = 0
 		destination_address = 0
 		datalength = 0
+	elseif cmd == loadPalette then
+		local base = source_address - memorybase
+		for i = 0, 255 do
+			palette[i + 1] = buffer.readu32(memorybuffer, base + i * 4)
+		end
+	elseif cmd == drawIndexed then
+		local base = source_address - memorybase
+		for i = 0, datalength - 1 do
+			buffer.writeu32(Framebuffer, i * 4, palette[buffer.readu8(memorybuffer, base + i) + 1])
+		end
+		screen.dirty = true
 	end
 end
 

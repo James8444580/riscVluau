@@ -8,6 +8,7 @@
 #define DMA_TARGET     (*(volatile uint32_t *)(DMA_BASE + 0x10))
 void dma_memcpy(void *destination, const void *source, uint32_t length)
 {
+    DMA_TARGET = 0;
     DMA_SOURCE = (uint32_t)(uintptr_t)source;
     DMA_DESTINATION = (uint32_t)(uintptr_t)destination;
     DMA_LENGTH = length;
