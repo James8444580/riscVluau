@@ -51,32 +51,22 @@ local function clear()
 end
 
 local function drawImage()
-	local framebuffer = getFramebuffer()
-	local requiredSize = imageWidth * imageHeight * 4
-
-	if imageBuffer == nil or imageSize ~= requiredSize then
-		imageBuffer = buffer.create(requiredSize)
-		imageSize = requiredSize
-	end
-
-	copyToBuffer(imageBuffer, sourceAddress, imageSize)
-
-	for iy = 0, imageHeight - 1 do
-		for ix = 0, imageWidth - 1 do
-			local screenX = destinationX + ix
-			local screenY = destinationY + iy
-
-			if screenX >= 0 and screenX < screen.WIDTH and screenY >= 0 and screenY < screen.HEIGHT then
-				local sourceOffset = (iy * imageWidth + ix) * 4
-				local destinationOffset = (screenY * screen.WIDTH + screenX) * 4
-
-				local pixel = readu32(imageBuffer, sourceOffset)
-
-				writeu32(framebuffer, destinationOffset, pixel)
+	local fb, W, H = getFramebuffer(), screen.WIDTH, screen.HEIGHT
+	local x0 = math.max(destinationX, 0)
+	local x1 = math.min(destinationX + imageWidth, W)
+	if x1 > x0 then
+		for iy = 0, imageHeight - 1 do
+			local sy = destinationY + iy
+			if sy >= 0 and sy < H then
+				buffer.copy(
+					fb, (sy * W + x0) * 4,
+					memory.storage,
+					sourceAddress - memory.BASE + (iy * imageWidth + (x0 - destinationX)) * 4,
+					(x1 - x0) * 4
+				)
 			end
 		end
 	end
-
 	screen.dirty = true
 end
 local function drawrect()
@@ -92,6 +82,7 @@ local function drawrect()
 			end
 		end
 	end
+	screen.dirty = true
 end
 local function executeCommand(command)
 	if command == CMD_CLEAR then

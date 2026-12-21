@@ -10,7 +10,7 @@
 #define UART_BASE 0x10010000u
 
 #define WAD_ADDRESS 0x80800000u
-#define WAD_SIZE    22218796u
+#define WAD_SIZE    29102220u
 #define WAD_FD      3
 
 extern char _heap_start;
@@ -92,7 +92,7 @@ static int is_wad_name(const char *name)
             base = p + 1;
     }
 
-    const char expected[] = "freedm.wad";
+    const char expected[] = "freedoom2.wad";
 
     for (int i = 0; expected[i]; i++)
     {
@@ -105,7 +105,7 @@ static int is_wad_name(const char *name)
             return 0;
     }
 
-    return base[10] == '\0';;
+    return base[13] == '\0';;
 }
 
 int _open(const char *name, int flags, int mode)

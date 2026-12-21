@@ -43,6 +43,7 @@ for i = 2, mapCount do
 	end
 end
 function bus:read(address: number, bytecount: number, signed: boolean)
+	address = bit32.band(address, 0xFFFFFFFF)
 	if address >= RAM_START and address + bytecount - 1 <= RAM_END then
 		return ramRead(address, bytecount, signed), false
 	end
@@ -56,6 +57,7 @@ function bus:read(address: number, bytecount: number, signed: boolean)
 end
 
 function bus:write(address: number, bytecount: number, write: number, signed: boolean)
+	address = bit32.band(address, 0xFFFFFFFF)
 	if address >= RAM_START and address + bytecount - 1 <= RAM_END then
 		ramWrite(address, bytecount, write, signed)
 		return false

@@ -5,7 +5,7 @@ int main(int argc, char **argv)
     char *doom_args[] = {
         "doom",
         "-iwad",
-        "freedm.wad"
+        "freedoom2.wad"
     };
 
     doomgeneric_Create(3, doom_args);

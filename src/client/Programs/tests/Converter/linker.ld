@@ -40,8 +40,8 @@ SECTIONS
 
     _stack_top = 0x84000000;
 
-    /* WAD occupies 0x80800000 .. 0x80C006B4 */
-    _heap_start = 0x81D31000;
+   /* WAD ends at 0x823C108C (exclusive end: 0x823C108C) */
+    _heap_start = 0x823C108C ;
     _heap_end   = _stack_top - 0x10000;
 
     ASSERT(_end < 0x80800000, "program overlaps WAD")

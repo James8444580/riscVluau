@@ -358,7 +358,7 @@ function CPU.new()
 	end
 
 	local function busread(byteaccessed: number, signed: boolean)
-		local address = regs[rs1] + immediate
+		local address = band(regs[rs1] + immediate, 0xFFFFFFFF)
 
 		--debugprint("LOAD:", string.format("0x%08X", address), "bytes:", byteaccessed)
 		if address % byteaccessed ~= 0 then
@@ -446,7 +446,7 @@ function CPU.new()
 					if offset >= 0 and offset <= RAM_SIZE - 1 then
 						regs[rd] = readu8(storage, offset)
 					else
-						busread(1, true)
+						busread(1, false)
 					end
 					--debugprint(regs[rd], "LBU")
 				end,
@@ -855,7 +855,7 @@ function CPU.new()
 					--SB
 					local off = band(regs[rs1] + immediate, 0xFFFFFFFF) - 0x80000000
 					if off >= 0 and off <= RAM_SIZE - 1 then
-						writeu8(storage, off, regs[rs2])
+						writeu8(storage, off, band(regs[rs2], 0xFF))
 					else
 						buswrite(1, false)
 					end
@@ -960,6 +960,12 @@ function CPU.new()
 	self.instructionisalignedtrap = false
 	trapraised = false
 	local instructioncache = table.create(262144)
+	local rdcache = table.create(262144)
+	local rs1cache = table.create(262144)
+	local rs2cache = table.create(262144)
+	local ircache = table.create(262144)
+	local funct7cache = table.create(262144)
+	local immediatecache = table.create(262144)
 	--debugprint("Trap handler:", string.format("0x%08X", self.trapHandler))
 	local idx = 0
 	local function fetch()
@@ -969,17 +975,17 @@ function CPU.new()
 		local c = instructioncache[idx]
 		if c then
 			cachehit = true
-			IR = c[5]
+			IR = ircache[idx]
 			--[[if instructioncounter[IR] then
 				instructioncounter[IR] += 1
 			else
 				instructioncounter[IR] = 0
 			end]]
-			rd, rs1, rs2 = c[2], c[3], c[4]
-			funct7 = c[6]
+			rd, rs1, rs2 = rdcache[idx], rs1cache[idx], rs2cache[idx]
+			funct7 = funct7cache[idx]
 			nextpc = pc + 4
-			immediate = c[7]
-			c[1]()
+			immediate = immediatecache[idx]
+			c()
 			return true
 		end
 		local instruction, trap = bus:read(pc, 4, false)
@@ -1083,15 +1089,13 @@ function CPU.new()
 			return
 		end
 		handler()
-		instructioncache[idx] = {
-			handler,
-			rd,
-			rs1,
-			rs2,
-			ir,
-			funct7,
-			immediate,
-		}
+		instructioncache[idx] = handler
+		rdcache[idx] = rd
+		rs1cache[idx] = rs1
+		rs2cache[idx] = rs2
+		ircache[idx] = ir
+		funct7cache[idx] = funct7
+		immediatecache[idx] = immediate
 
 		if band(nextpc, 3) ~= 0 then
 			warn("Instruction misaligned")
@@ -1192,6 +1196,17 @@ function CPU.new()
 		-----------------------------------------------------------------
 		nextpc = self.csrregister[0x305] -- mtvec
 		self.PrivilegeMode = 3
+		print(
+			"LOAD FAULT DEBUG",
+			"PC:",
+			string.format("%08X", pc),
+			"IR:",
+			string.format("%08x", IR),
+			"rs1:",
+			string.format("%08X", regs[rs1]),
+			"Immediate:",
+			immediate
+		)
 		error(`Trap occured pc:{pc} cause:{cause} value:{value}`)
 	end
 	function self:test()
@@ -1213,7 +1228,7 @@ end
 function CPU.OnLoad()
 	--	debugprint("start")
 	loader.loadChunks(script.Parent.Parent.Parent.Programs.doom.wadchunks, 0x80800000)
-	local WAD_SIZE = 22218796
+	local WAD_SIZE = 29102220
 	local offset = 0x80800000 - memory.BASE
 	local sum = 0
 	for i = 0, WAD_SIZE - 1 do
