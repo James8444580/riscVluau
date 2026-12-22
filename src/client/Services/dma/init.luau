@@ -6,6 +6,8 @@ local screen = require(script.Parent.screen)
 local Framebuffer = screen.getFramebuffer()
 local copyToBuffer = memory.copyToBuffer
 local dmabase = 0x100C0000
+local band, rshift = bit32.band, bit32.rshift
+local readu32, writeu32 = buffer.readu32, buffer.writeu32
 -- register offsets
 local SOURCE = 0
 local DESTINATION = 4
@@ -55,11 +57,25 @@ local function executeCommand(cmd)
 		end
 	elseif cmd == drawIndexed then
 		local base = source_address - memorybase
-		for i = 0, datalength - 1 do
-			buffer.writeu32(Framebuffer, i * 4, palette[buffer.readu8(memorybuffer, base + i) + 1])
+		local pal = palette
+		local fb = Framebuffer
+		local src = memorybuffer
+		local n = datalength
+		local quads = rshift(n, 2)
+
+		for q = 0, quads - 1 do
+			local w = readu32(src, base + q * 4)
+			local o = q * 16
+			writeu32(fb, o, pal[band(w, 255) + 1])
+			writeu32(fb, o + 4, pal[band(rshift(w, 8), 255) + 1])
+			writeu32(fb, o + 8, pal[band(rshift(w, 16), 255) + 1])
+			writeu32(fb, o + 12, pal[rshift(w, 24) + 1])
 		end
-		screen.dirty = true
+		for i = quads * 4, n - 1 do
+			writeu32(fb, i * 4, pal[buffer.readu8(src, base + i) + 1])
+		end
 	end
+	screen.dirty = true
 end
 
 function dma.write(address, bytecount, value, signed)

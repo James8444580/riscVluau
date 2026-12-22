@@ -25,6 +25,15 @@ void DG_DrawFrame(void)
     DMA_DESTINATION = 0;
     DMA_LENGTH      = DOOMGENERIC_RESX * DOOMGENERIC_RESY;   // 64000 bytes, 1 byte per pixel
     DMA_COMMAND     = 4;                 // draw indexed frame
+    #include <stdio.h>
+    static unsigned last = 0;
+    static int frames = 0;
+    if (++frames == 10) {
+        unsigned now = *(volatile unsigned *)0x10080000;
+        printf("10 frames in %u ms\n", (now - last) / 1000);
+        last = now;
+        frames = 0;
+    }
 }
 void DG_SleepMs(uint32_t ms){
     uint32_t start = TIMER /1000;

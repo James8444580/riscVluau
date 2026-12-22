@@ -1,7 +1,9 @@
 local clock = {}
-local start = time()
+local start = DateTime.now().UnixTimestampMillis
+
 function clock.read(address, bytecount, signed)
-	return math.floor((time() - start) * 1000000)
+	local ms = DateTime.now().UnixTimestampMillis - start
+	return (ms * 1000) % 4294967296 -- microseconds, kept inside 32 bits
 end
 
 function clock.write(address, bytecount, signed) end

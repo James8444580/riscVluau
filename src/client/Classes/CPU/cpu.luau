@@ -1132,8 +1132,8 @@ function CPU.new()
 		while true do
 			local t = os.clock()
 
-			while os.clock() - t < 0.18 do
-				for _ = 1, 5000 do
+			while os.clock() - t < 00.018 do
+				for _ = 1, 500 do
 					if not fetch() then
 						warn("Fetching error")
 						break
@@ -1150,7 +1150,7 @@ function CPU.new()
 						break
 					end
 				end
-				totalInstr += 5000 -- counts per chunk, not per instruction
+				totalInstr += 500
 			end
 
 			totalTime += os.clock() - t

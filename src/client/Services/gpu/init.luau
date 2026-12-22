@@ -37,7 +37,6 @@ local imageSize = 0
 local imageBuffer = nil
 local getFramebuffer = screen.getFramebuffer
 local writeu32 = buffer.writeu32
-local readu32 = buffer.readu32
 local function clear()
 	local framebuffer = getFramebuffer()
 
@@ -49,7 +48,38 @@ local function clear()
 
 	screen.dirty = true
 end
+local band, rshift = bit32.band, bit32.rshift
+local readu8, writeu8, readu32 = buffer.readu8, buffer.writeu8, buffer.readu32
 
+local function renderList()
+	local st, base = memory.storage, memory.BASE
+	local q = sourceAddress - base
+	local stride = destinationX
+	for i = 0, imageWidth - 1 do
+		local o = q + i * 28
+		local kind = readu32(st, o)
+		local dest = readu32(st, o + 4) - base
+		local count = readu32(st, o + 8)
+		local a = readu32(st, o + 12)
+		local step = readu32(st, o + 16)
+		local src = readu32(st, o + 20) - base
+		local cm = readu32(st, o + 24) - base
+		if kind == 1 then
+			for _ = 1, count do
+				writeu8(st, dest, readu8(st, cm + readu8(st, src + band(rshift(a, 16), 127))))
+				dest += stride
+				a = band(a + step, 0xFFFFFFFF)
+			end
+		else
+			for _ = 1, count do
+				local spot = rshift(a, 26) + band(rshift(a, 4), 0xFC0)
+				writeu8(st, dest, readu8(st, cm + readu8(st, src + spot)))
+				dest += 1
+				a = band(a + step, 0xFFFFFFFF)
+			end
+		end
+	end
+end
 local function drawImage()
 	local fb, W, H = getFramebuffer(), screen.WIDTH, screen.HEIGHT
 	local x0 = math.max(destinationX, 0)
@@ -59,7 +89,8 @@ local function drawImage()
 			local sy = destinationY + iy
 			if sy >= 0 and sy < H then
 				buffer.copy(
-					fb, (sy * W + x0) * 4,
+					fb,
+					(sy * W + x0) * 4,
 					memory.storage,
 					sourceAddress - memory.BASE + (iy * imageWidth + (x0 - destinationX)) * 4,
 					(x1 - x0) * 4
@@ -93,6 +124,8 @@ local function executeCommand(command)
 		screen.dirty = true
 	elseif command == CMD_DRAW_RECT then
 		drawrect()
+	elseif command == 5 then
+		renderList()
 	end
 end
 

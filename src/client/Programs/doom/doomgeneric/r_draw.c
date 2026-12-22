@@ -29,7 +29,6 @@
 #include "w_wad.h"
 
 #include "r_local.h"
-
 // Needs access to LFB (guess what).
 #include "v_video.h"
 
@@ -91,7 +90,25 @@ byte*			dc_source;
 
 // just for profiling 
 int			dccount;
+// ---- GPU draw queue ----
+#define GPU_REG(o) (*(volatile unsigned int *)(0x100A0000u + (o)))
+#define RQ_MAX 4096
+static unsigned int rq[RQ_MAX][7];
+static int rq_n = 0;
 
+void R_FlushDraw(void)
+{
+    static int n = 0;
+    if (n < 5) { n++; printf("flush %d entries\n", rq_n); }
+    if (rq_n == 0)
+        return;
+    __asm__ volatile("" ::: "memory");
+    GPU_REG(0x04) = (unsigned int)rq;      // SOURCE: queue address
+    GPU_REG(0x08) = (unsigned int)rq_n;    // WIDTH: entry count
+    GPU_REG(0x10) = SCREENWIDTH;           // X: row stride
+    GPU_REG(0x00) = 5;                     // COMMAND: render list
+    rq_n = 0;
+}
 //
 // A column is a vertical slice/span from a wall texture that,
 //  given the DOOM style restrictions on the view orientation,
@@ -99,51 +116,27 @@ int			dccount;
 // Thus a special case loop for very fast rendering can
 //  be used. It has also been used with Wolfenstein 3D.
 // 
-void R_DrawColumn (void) 
-{ 
-    int			count; 
-    byte*		dest; 
-    fixed_t		frac;
-    fixed_t		fracstep;	 
- 
-    count = dc_yh - dc_yl; 
+void R_DrawColumn (void)
+{
+    int count = dc_yh - dc_yl;
 
-    // Zero length, column does not exceed a pixel.
-    if (count < 0) 
-	return; 
-				 
-#ifdef RANGECHECK 
-    if ((unsigned)dc_x >= SCREENWIDTH
-	|| dc_yl < 0
-	|| dc_yh >= SCREENHEIGHT) 
-	I_Error ("R_DrawColumn: %i to %i at %i", dc_yl, dc_yh, dc_x); 
-#endif 
+    if (count < 0)
+        return;
 
-    // Framebuffer destination address.
-    // Use ylookup LUT to avoid multiply with ScreenWidth.
-    // Use columnofs LUT for subwindows? 
-    dest = ylookup[dc_yl] + columnofs[dc_x];  
+    if (rq_n == RQ_MAX)
+        R_FlushDraw();
 
-    // Determine scaling,
-    //  which is the only mapping to be done.
-    fracstep = dc_iscale; 
-    frac = dc_texturemid + (dc_yl-centery)*fracstep; 
-
-    // Inner loop that does the actual texture mapping,
-    //  e.g. a DDA-lile scaling.
-    // This is as fast as it gets.
-    do 
     {
-	// Re-map color indices from wall texture column
-	//  using a lighting/special effects LUT.
-	*dest = dc_colormap[dc_source[(frac>>FRACBITS)&127]];
-	
-	dest += SCREENWIDTH; 
-	frac += fracstep;
-	
-    } while (count--); 
-} 
-
+        unsigned int *e = rq[rq_n++];
+        e[0] = 1;
+        e[1] = (unsigned int)(ylookup[dc_yl] + columnofs[dc_x]);
+        e[2] = count + 1;
+        e[3] = dc_texturemid + (dc_yl - centery) * dc_iscale;
+        e[4] = dc_iscale;
+        e[5] = (unsigned int)dc_source;
+        e[6] = (unsigned int)dc_colormap;
+    }
+}
 
 
 // UNUSED.
@@ -207,6 +200,7 @@ void R_DrawColumn (void)
 
 void R_DrawColumnLow (void) 
 { 
+    R_FlushDraw();
     int			count; 
     byte*		dest; 
     byte*		dest2;
@@ -282,6 +276,7 @@ int	fuzzpos = 0;
 //
 void R_DrawFuzzColumn (void) 
 { 
+    R_FlushDraw();
     int			count; 
     byte*		dest; 
     fixed_t		frac;
@@ -341,6 +336,7 @@ void R_DrawFuzzColumn (void)
  
 void R_DrawFuzzColumnLow (void) 
 { 
+    R_FlushDraw();
     int			count; 
     byte*		dest; 
     byte*		dest2; 
@@ -423,6 +419,7 @@ byte*	translationtables;
 
 void R_DrawTranslatedColumn (void) 
 { 
+    R_FlushDraw();
     int			count; 
     byte*		dest; 
     fixed_t		frac;
@@ -467,6 +464,7 @@ void R_DrawTranslatedColumn (void)
 
 void R_DrawTranslatedColumnLow (void) 
 { 
+    R_FlushDraw();
     int			count; 
     byte*		dest; 
     byte*		dest2; 
@@ -587,55 +585,28 @@ int			dscount;
 
 //
 // Draws the actual span.
-void R_DrawSpan (void) 
-{ 
+void R_DrawSpan (void)
+{
     unsigned int position, step;
-    byte *dest;
-    int count;
-    int spot;
-    unsigned int xtemp, ytemp;
-
-#ifdef RANGECHECK
-    if (ds_x2 < ds_x1
-	|| ds_x1<0
-	|| ds_x2>=SCREENWIDTH
-	|| (unsigned)ds_y>SCREENHEIGHT)
-    {
-	I_Error( "R_DrawSpan: %i to %i at %i",
-		 ds_x1,ds_x2,ds_y);
-    }
-//	dscount++;
-#endif
-
-    // Pack position and step variables into a single 32-bit integer,
-    // with x in the top 16 bits and y in the bottom 16 bits.  For
-    // each 16-bit part, the top 6 bits are the integer part and the
-    // bottom 10 bits are the fractional part of the pixel position.
 
     position = ((ds_xfrac << 10) & 0xffff0000)
              | ((ds_yfrac >> 6)  & 0x0000ffff);
     step = ((ds_xstep << 10) & 0xffff0000)
          | ((ds_ystep >> 6)  & 0x0000ffff);
 
-    dest = ylookup[ds_y] + columnofs[ds_x1];
+    if (rq_n == RQ_MAX)
+        R_FlushDraw();
 
-    // We do not check for zero spans here?
-    count = ds_x2 - ds_x1;
-
-    do
     {
-	// Calculate current texture index in u,v.
-        ytemp = (position >> 4) & 0x0fc0;
-        xtemp = (position >> 26);
-        spot = xtemp | ytemp;
-
-	// Lookup pixel from flat texture tile,
-	//  re-index using light/colormap.
-	*dest++ = ds_colormap[ds_source[spot]];
-
-        position += step;
-
-    } while (count--);
+        unsigned int *e = rq[rq_n++];
+        e[0] = 2;
+        e[1] = (unsigned int)(ylookup[ds_y] + columnofs[ds_x1]);
+        e[2] = ds_x2 - ds_x1 + 1;
+        e[3] = position;
+        e[4] = step;
+        e[5] = (unsigned int)ds_source;
+        e[6] = (unsigned int)ds_colormap;
+    }
 }
 
 
@@ -718,6 +689,7 @@ void R_DrawSpan (void)
 //
 void R_DrawSpanLow (void)
 {
+    R_FlushDraw();
     unsigned int position, step;
     unsigned int xtemp, ytemp;
     byte *dest;
