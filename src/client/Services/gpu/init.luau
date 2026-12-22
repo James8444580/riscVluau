@@ -51,7 +51,7 @@ end
 local band, rshift = bit32.band, bit32.rshift
 local readu8, writeu8, readu32 = buffer.readu8, buffer.writeu8, buffer.readu32
 
-local function renderList()
+local function renderListInner()
 	local st, base = memory.storage, memory.BASE
 	local q = sourceAddress - base
 	local stride = destinationX
@@ -70,14 +70,43 @@ local function renderList()
 				dest += stride
 				a = band(a + step, 0xFFFFFFFF)
 			end
-		else
+		elseif kind == 2 then
 			for _ = 1, count do
 				local spot = rshift(a, 26) + band(rshift(a, 4), 0xFC0)
 				writeu8(st, dest, readu8(st, cm + readu8(st, src + spot)))
 				dest += 1
 				a = band(a + step, 0xFFFFFFFF)
 			end
+		elseif kind == 3 then
+			for _ = 1, count do
+				local px = readu8(st, cm + readu8(st, src + band(rshift(a, 16), 127)))
+				writeu8(st, dest, px)
+				writeu8(st, dest + 1, px)
+				dest += stride
+				a = band(a + step, 0xFFFFFFFF)
+			end
+		elseif kind == 4 then
+			for _ = 1, count do
+				local spot = rshift(a, 26) + band(rshift(a, 4), 0xFC0)
+				local px = readu8(st, cm + readu8(st, src + spot))
+				writeu8(st, dest, px)
+				writeu8(st, dest + 1, px)
+				dest += 2
+				a = band(a + step, 0xFFFFFFFF)
+			end
 		end
+	end
+end
+local drawTime, drawCalls, lastReport = 0, 0, os.clock()
+
+local function renderList()
+	local t0 = os.clock()
+	renderListInner()
+	drawTime += os.clock() - t0
+	drawCalls += 1
+	if t0 - lastReport > 2 then
+		print(string.format("renderList: %.1f ms/frame over %d frames", drawTime / drawCalls * 1000, drawCalls))
+		drawTime, drawCalls, lastReport = 0, 0, t0
 	end
 end
 local function drawImage()
