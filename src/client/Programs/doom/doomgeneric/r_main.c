@@ -35,7 +35,10 @@
 #include "r_local.h"
 #include "r_sky.h"
 
+#include <stdio.h>
 
+#define PNOW() (*(volatile unsigned *)0x10080000)
+static unsigned p_bsp, p_planes, p_masked, p_frames;
 
 
 
@@ -649,7 +652,6 @@ boolean		setsizeneeded;
 int		setblocks;
 int		setdetail;
 
-
 void
 R_SetViewSize
 ( int		blocks,
@@ -773,7 +775,9 @@ void R_Init (void)
     R_InitTables ();
     // viewwidth / viewheight / detailLevel are set by the defaults
     printf (".");
-
+    
+    detailLevel = 1;
+    screenblocks = 10;
     R_SetViewSize (screenblocks, detailLevel);
     R_InitPlanes ();
     printf (".");
@@ -873,21 +877,36 @@ void R_RenderPlayerView (player_t* player)
     // check for new console commands.
     NetUpdate ();
 
-    // The head node is the last node output.
-    R_RenderBSPNode (numnodes-1);
-    
-    // Check for new console commands.
-    NetUpdate ();
-    
-    R_DrawPlanes ();
-    
-    // Check for new console commands.
-    NetUpdate ();
-    
-    R_DrawMasked ();
+    {
+        unsigned a, b, c, d;
 
-    // Check for new console commands.
-    NetUpdate ();				
-    R_FlushDraw();
+        // The head node is the last node output.
+        a = PNOW();
+        R_RenderBSPNode (numnodes-1);
+        b = PNOW();
+
+        NetUpdate ();
+
+        R_DrawPlanes ();
+        c = PNOW();
+
+        NetUpdate ();
+
+        R_DrawMasked ();
+        R_FlushDraw();
+        d = PNOW();
+
+        NetUpdate ();
+
+        p_bsp += b - a;
+        p_planes += c - b;
+        p_masked += d - c;
+        if (++p_frames == 20) {
+            printf("20 frames: bsp %u ms, planes %u ms, masked+flush %u ms\n",
+                   p_bsp / 1000, p_planes / 1000, p_masked / 1000);
+            p_bsp = p_planes = p_masked = p_frames = 0;
+        }
+    }
+
     
 }

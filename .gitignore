@@ -1,6 +1,6 @@
 # Project place file
 /riscVluau.rbxlx
-
+*.rbxl
 # Roblox Studio lock files
 /*.rbxlx.lock
 /*.rbxl.lock
@@ -15,4 +15,3 @@
 /src/client/Programs/tests/Converter/*.bin
 /src/client/Programs/tests/Converter/*.map
 sourcemap.json
-src/client/UI/Doom in roblox.rbxl
