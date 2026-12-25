@@ -71,18 +71,18 @@ local KEY_BITS = {
 	[Enum.KeyCode.Backquote] = string.byte("`"),
 
 	-- Function keys
-	[Enum.KeyCode.F1] = 0x80,
-	[Enum.KeyCode.F2] = 0x81,
-	[Enum.KeyCode.F3] = 0x82,
-	[Enum.KeyCode.F4] = 0x83,
-	[Enum.KeyCode.F5] = 0x84,
-	[Enum.KeyCode.F6] = 0x85,
-	[Enum.KeyCode.F7] = 0x86,
-	[Enum.KeyCode.F8] = 0x87,
-	[Enum.KeyCode.F9] = 0x88,
-	[Enum.KeyCode.F10] = 0x89,
-	[Enum.KeyCode.F11] = 0x8A,
-	[Enum.KeyCode.F12] = 0x8B,
+	[Enum.KeyCode.F1] = 0xBB,
+	[Enum.KeyCode.F2] = 0xBC,
+	[Enum.KeyCode.F3] = 0xBD,
+	[Enum.KeyCode.F4] = 0xBE,
+	[Enum.KeyCode.F5] = 0xBF,
+	[Enum.KeyCode.F6] = 0xC0,
+	[Enum.KeyCode.F7] = 0xC1,
+	[Enum.KeyCode.F8] = 0xC2,
+	[Enum.KeyCode.F9] = 0xC3,
+	[Enum.KeyCode.F10] = 0xC4,
+	[Enum.KeyCode.F11] = 0xD7,
+	[Enum.KeyCode.F12] = 0xD8,
 }
 
 local keystack = {}

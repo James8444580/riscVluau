@@ -1,5 +1,6 @@
 --!native
 --!optimize 2
+local Players = game:GetService("Players")
 local program = require(script.Parent.Parent.Parent.Programs.tests.Converter.program)
 local memory = require(script.Parent.Parent.Parent.Services.memory.memory)
 local busmodule = require(script.Parent.bus.bus)
@@ -533,6 +534,9 @@ function CPU.new()
 							print("RA:", string.format("0x%08X", regs[1]))
 							print("SP:", string.format("0x%08X", regs[2]))
 							print("IR:", string.format("0x%08X", IR))
+							task.delay(4, function()
+								Players.LocalPlayer:Kick("Program crashed")
+							end)
 							error("ecall halt")
 						end,
 						[0x302] = function()
