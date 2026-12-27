@@ -58,7 +58,6 @@ The column and span drawing loops are offloaded to the Luau GPU device for speed
 
 ## What doesn't work
 
-- Persistent game saves
 - Sound
 
 ## Licence and credits
