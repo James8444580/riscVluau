@@ -1,14 +1,14 @@
 local random = Random.new()
 local rng = {}
-
+local NextInteger = random.NextInteger
 function rng.read(address: number, bytecount: number, signed: boolean)
 	if bytecount == 1 then
-		return random:NextInteger(0, 255)
+		return NextInteger(random, 0, 255)
 	elseif bytecount == 2 then
-		return random:NextInteger(0, 65535)
+		return NextInteger(random, 0, 65535)
 	elseif bytecount == 4 then
-		local low = random:NextInteger(0, 65535)
-		local high = random:NextInteger(0, 65535)
+		local low = NextInteger(random, 0, 65535)
+		local high = NextInteger(random, 0, 65535)
 
 		return bit32.bor(low, bit32.lshift(high, 16))
 	end

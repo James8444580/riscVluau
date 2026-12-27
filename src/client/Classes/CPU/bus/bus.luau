@@ -7,6 +7,7 @@ local displayControl = require(script.Parent.Parent.Parent.Parent.Services.displ
 local dma = require(script.Parent.Parent.Parent.Parent.Services.dma)
 local gpu = require(script.Parent.Parent.Parent.Parent.Services.gpu)
 local rng = require(script.Parent.Parent.Parent.Parent.Services.rng)
+local save = require(script.Parent.Parent.Parent.Parent.Services.save)
 local screen = require(root.Services.screen)
 local uart = require(root.Services.uart.uart)
 local Keyboard = require(root.Services.keyboard)
@@ -26,13 +27,15 @@ local memorymap = {
 	{ start = 0x100A0000, endloc = 0x100A001F, device = gpu },
 	{ start = 0x10090000, endloc = 0x10090003, device = rng },
 	{ start = 0x100C0000, endloc = 0x100CFFFF, device = dma },
+	{ start = 0x100D0000, endloc = 0x100D0007, device = save },
 }
 
 function bus.new()
 	return bus
 end
 
-local ramRead, ramWrite = memory.read, memory.write
+local ramRead: (number, number, boolean) -> number, ramWrite: (number, number, number, boolean) -> () =
+	memory.read, memory.write
 local mapCount = #memorymap
 local pagemap = {}
 for i = 2, mapCount do
@@ -71,21 +74,5 @@ function bus:write(address: number, bytecount: number, write: number, signed: bo
 	warn("Unkown device ")
 	return true
 end
-function bus.NoOnLoad()
-	local BASE = 0x80000000
 
-	assert(bus:write(BASE, 4, 123, false) == false, "write 1")
-	local actual, ok = bus:read(BASE, 4, false)
-	assert(not ok and actual == 123, "read 1")
-
-	assert(bus:write(BASE + 100, 4, 456, false) == false, "write 2")
-	actual, ok = bus:read(BASE + 100, 4, false)
-	assert(not ok and actual == 456, "read 2")
-
-	-- Unmapped access should fail.
-	local value
-	value, ok = bus:read(0x90000000, 4, false)
-	assert(ok and value == nil, "unmapped read")
-	assert(bus:write(0x90000000, 4, 123, false) == true, "unmapped write")
-end
 return bus

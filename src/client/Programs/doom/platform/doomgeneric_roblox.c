@@ -4,7 +4,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <i_video.h>
+#ifndef CMAP256
 #define CMAP256
+#endif
 #define TIMER (*(volatile uint32_t*)0x10080000)
 #define KEYBOARD_BASE 0x10020000u
 #define KEYBOARD_STATUS (*(volatile uint32_t *)(KEYBOARD_BASE + 0x00))

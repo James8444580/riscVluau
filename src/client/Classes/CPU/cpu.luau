@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local program = require(script.Parent.Parent.Parent.Programs.tests.Converter.program)
 local memory = require(script.Parent.Parent.Parent.Services.memory.memory)
+local save = require(script.Parent.Parent.Parent.Services.save)
 local busmodule = require(script.Parent.bus.bus)
 local loader = require(script.Parent.loader)
 local loadprogramchunks = require(script.Parent.loadprogramchunks)
@@ -1269,6 +1270,7 @@ function CPU.OnLoad()
 		debugprint("RAM first instruction:", string.format("0x%08X", value))
 		--memory.write(12 + PCBASE, 4, 0x00000073, false) -- ECALL
 		local cpu = CPU.new()
+		save.LoadSave()
 		cpu:run()
 		for i = 1, 7 do
 			--cpu:step()
