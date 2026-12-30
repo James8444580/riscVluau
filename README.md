@@ -1,5 +1,5 @@
 # RISC-V Emulator
-A RISC-V RV32IM emulator written in Roblox Luau capable of running **Doom:** ([doomgeneric](https://github.com/ozkl/doomgeneric) with the [Freedoom](https://freedoom.github.io/) Phase 2 WAD) inside Roblox.
+A RISC-V RV32IMA emulator written in Roblox Luau capable of running **Doom:** ([doomgeneric](https://github.com/ozkl/doomgeneric) with the [Freedoom](https://freedoom.github.io/) Phase 2 WAD) inside Roblox.
 
 ![Doom running in Roblox Studio](docs/doom.png)
 

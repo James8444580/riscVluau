@@ -10,6 +10,7 @@ local loadprogramchunks = require(script.Parent.loadprogramchunks)
 local CPU = {}
 local LOADDOOM = true
 local PCBASE = 0x80000000
+
 local TrapCauseEnum = {
 	InstructionAddressMisaligned = 0,
 	InstructionAccessFault = 1,
@@ -30,7 +31,7 @@ local bytetomask = {
 	[2] = 0xFFFF,
 	[4] = 0xFFFFFFFF,
 }
-local PrivilegeMode = {
+local PrivilegeModeEnum = {
 	U = 0, --User (Normal Application)
 	S = 1, --Supervisor (kernel)
 	M = 3, --Machine (firmware)
@@ -45,7 +46,21 @@ local csrregistersdata = {
 	[0x100] = { name = "sstatus", value = 0, writable = true },
 	[0x104] = { name = "sie", value = 0, writable = true },
 	[0x105] = { name = "stvec", value = 0, writable = true },
+	[0x180] = { name = "satp", value = 0, writable = true },
+	[0x106] = { name = "scounteren", value = 0, writable = true },
+	[0x306] = { name = "mcounteren", value = 0, writable = true },
 
+	[0xC00] = { name = "cycle", value = 0, writable = false },
+	[0xC01] = { name = "time", value = 0, writable = false },
+	[0xC02] = { name = "instret", value = 0, writable = false },
+	[0xC80] = { name = "cycleh", value = 0, writable = false },
+	[0xC81] = { name = "timeh", value = 0, writable = false },
+	[0xC82] = { name = "instreth", value = 0, writable = false },
+
+	[0xB00] = { name = "mcycle", value = 0, writable = true },
+	[0xB02] = { name = "minstret", value = 0, writable = true },
+	[0xB80] = { name = "mcycleh", value = 0, writable = true },
+	[0xB82] = { name = "minstreth", value = 0, writable = true },
 	[0x140] = { name = "sscratch", value = 0, writable = true },
 	[0x141] = { name = "sepc", value = 0, writable = true },
 	[0x142] = { name = "scause", value = 0, writable = true },
@@ -56,89 +71,40 @@ local csrregistersdata = {
 	[0x303] = { name = "mideleg", value = 0, writable = true },
 	[0x300] = { name = "mstatus", value = 0, writable = true },
 
-	[0x301] = {
-		name = "misa",
-		value = 0,
-		writable = true,
-	},
+	[0x301] = { name = "misa", value = 0x40141101, writable = false },
 
-	[0x304] = {
-		name = "mie",
-		value = 0,
-		writable = true,
-	},
+	[0x304] = { name = "mie", value = 0, writable = true },
 
-	[0x305] = {
-		name = "mtvec",
-		value = 0x80000100,
-		writable = true,
-	},
+	[0x305] = { name = "mtvec", value = 0x80000100, writable = true },
 
-	[0x340] = {
-		name = "mscratch",
-		value = 0,
-		writable = true,
-	},
+	[0x340] = { name = "mscratch", value = 0, writable = true },
 
-	[0x341] = {
-		name = "mepc",
-		value = 0,
-		writable = true,
-	},
+	[0x341] = { name = "mepc", value = 0, writable = true },
 
-	[0x342] = {
-		name = "mcause",
-		value = 0,
-		writable = true,
-	},
+	[0x342] = { name = "mcause", value = 0, writable = true },
 
-	[0x343] = {
-		name = "mtval",
-		value = 0,
-		writable = true,
-	},
+	[0x343] = { name = "mtval", value = 0, writable = true },
 
-	[0x344] = {
-		name = "mip",
-		value = 0,
-		writable = true,
-	},
+	[0x344] = { name = "mip", value = 0, writable = true },
 
-	[0xF11] = {
-		name = "mvendorid",
-		value = 0,
-		writable = false,
-	},
+	[0xF11] = { name = "mvendorid", value = 0, writable = false },
 
-	[0xF12] = {
-		name = "marchid",
-		value = 0,
-		writable = false,
-	},
+	[0xF12] = { name = "marchid", value = 0, writable = false },
 
-	[0xF13] = {
-		name = "mimpid",
-		value = 0,
-		writable = false,
-	},
+	[0xF13] = { name = "mimpid", value = 0, writable = false },
 
-	[0xF14] = {
-		name = "mhartid",
-		value = 0,
-		writable = false,
-	},
+	[0xF14] = { name = "mhartid", value = 0, writable = false },
 }
 function CPU.new()
 	local self = setmetatable({}, CPU)
 	local bus = busmodule.new()
-	local instructionran = {}
+	local _instructionran = {}
 	self.actualcsrregister = table.create(4096, 0)
 	local SSTATUS_MASK = bit32.bor(
 		bit32.lshift(1, 1), -- SIE
 		bit32.lshift(1, 5), -- SPIE
 		bit32.lshift(1, 8) -- SPP
 	)
-	--local instructioncounter = {}
 	local function initialisecsrregister()
 		for k, csrdata: {
 			name: string,
@@ -160,6 +126,7 @@ function CPU.new()
 	local funct7 = 0
 	local rd, rs1, rs2 = 0, 0, 0
 	local immediate = 0
+	local PrivilegeMode: number = PrivilegeModeEnum.M
 	self.csrregister = setmetatable({}, {
 		__index = function(_, key: number)
 			local csrdata = csrregistersdata[key]
@@ -391,7 +358,7 @@ function CPU.new()
 		local csraddress = GetCsrAddress()
 		local requiredprivilege = band(bit32.rshift(csraddress, 8), 0x3)
 
-		if self.PrivilegeMode < requiredprivilege then
+		if PrivilegeMode < requiredprivilege then
 			self:raisetrap(TrapCauseEnum.IllegalInstruction, IR)
 			return true
 		end
@@ -409,12 +376,65 @@ function CPU.new()
 		-- Check minimum privilege
 		local requiredPrivilege = band(bit32.rshift(csraddress, 8), 0x3)
 
-		if self.PrivilegeMode < requiredPrivilege then
+		if PrivilegeMode < requiredPrivilege then
 			self:raisetrap(TrapCauseEnum.IllegalInstruction, IR)
 			return true
 		end
 
 		return false
+	end
+	local reservation = nil
+
+	local function ramOffset(address, store)
+		if address % 4 ~= 0 then
+			self:raisetrap(
+				store and TrapCauseEnum.StoreAddressMisaligned or TrapCauseEnum.LoadAddressMisaligned,
+				address
+			)
+			return nil
+		end
+		local offset = address - 0x80000000
+		if offset < 0 or offset > RAM_SIZE - 4 then
+			self:raisetrap(store and TrapCauseEnum.StoreAccessFault or TrapCauseEnum.LoadAccessFault, address)
+			return nil
+		end
+		return offset
+	end
+
+	local function amo(combine)
+		local address = regs[rs1]
+		local offset = ramOffset(address, true)
+		if not offset then
+			return
+		end
+		local old = readu32(storage, offset)
+		writeu32(storage, offset, combine(old, regs[rs2]))
+		regs[rd] = old
+	end
+
+	local function LRW()
+		local address = regs[rs1]
+		local offset = ramOffset(address, false)
+		if not offset then
+			return
+		end
+		regs[rd] = readu32(storage, offset)
+		reservation = address
+	end
+
+	local function SCW()
+		local address = regs[rs1]
+		local offset = ramOffset(address, true)
+		if not offset then
+			return
+		end
+		if reservation == address then
+			writeu32(storage, offset, regs[rs2])
+			regs[rd] = 0
+		else
+			regs[rd] = 1
+		end
+		reservation = nil
 	end
 	--checkcsrreadprivilege()
 	--#endregion
@@ -516,6 +536,54 @@ function CPU.new()
 				end,
 			},
 		},
+		[0x2F] = {
+			type = "A",
+			instruction = {
+				[0x2] = {
+					[0x02] = LRW,
+					[0x03] = SCW,
+					[0x01] = function()
+						amo(function(_, b)
+							return b
+						end)
+					end, -- amoswap
+					[0x00] = function()
+						amo(function(a, b)
+							return wrap32(a + b)
+						end)
+					end,
+					[0x04] = function()
+						amo(bit32.bxor)
+					end,
+					[0x0C] = function()
+						amo(bit32.band)
+					end,
+					[0x08] = function()
+						amo(bit32.bor)
+					end,
+					[0x10] = function()
+						amo(function(a, b)
+							return toSigned(a) < toSigned(b) and a or b
+						end)
+					end,
+					[0x14] = function()
+						amo(function(a, b)
+							return toSigned(a) > toSigned(b) and a or b
+						end)
+					end,
+					[0x18] = function()
+						amo(function(a, b)
+							return a < b and a or b
+						end)
+					end,
+					[0x1C] = function()
+						amo(function(a, b)
+							return a > b and a or b
+						end)
+					end,
+				},
+			},
+		},
 		[0x73] = {
 			type = "I",
 			instruction = {
@@ -525,11 +593,14 @@ function CPU.new()
 					local funct12 = band(bit32.rshift(IR, 20), 0xFFF)
 					local funct12instructions = {
 						[0x0] = function()
+							if not self.HaltOnEcall then
+								self:raisetrap(8 + PrivilegeMode, 0) -- U=8, S=9, M=11
+								return
+							end
 							debugprint("Halting")
 							for x = 0, 31 do
 								print("x" .. x .. " =", regs[x])
 							end
-							print(instructionran)
 							print("ECALL REACHED!")
 							print("PC:", string.format("0x%08X", pc))
 							print("RA:", string.format("0x%08X", regs[1]))
@@ -542,16 +613,16 @@ function CPU.new()
 						end,
 						[0x302] = function()
 							--mret
-							if self.PrivilegeMode ~= PrivilegeMode.M then
+							if PrivilegeMode ~= PrivilegeModeEnum.M then
 								self:raisetrap(TrapCauseEnum.IllegalInstruction, IR)
 								return
 							end
 							nextpc = self.csrregister[0x341]
 							local mstatus = self.csrregister[0x300]
 							--mpp
-							local mpp = band(mstatus, 0x1800)
+							local mpp: number = band(mstatus, 0x1800)
 							mpp = bit32.rshift(mpp, 11)
-							self.PrivilegeMode = mpp
+							PrivilegeMode = mpp
 							--MPIE -> MIE
 							if band(mstatus, 0b10000000) ~= 0 then
 								mstatus = bit32.bor(mstatus, 0b1000)
@@ -960,7 +1031,7 @@ function CPU.new()
 
 	regs[0] = 0
 	IR = 0 -- instruction register
-	self.PrivilegeMode = PrivilegeMode.U
+
 	self.trapHandler = PCBASE + 0x100
 	self.instructionisalignedtrap = false
 	trapraised = false
@@ -1023,7 +1094,8 @@ function CPU.new()
 
 		--local funct3 = band(instruction, 0x7000) / 0x1000
 		funct7 = band(instruction, 0xFE000000) / 0x2000000
-		local op = opcodes[band(ir, 0x7F)]
+		local opcode = band(ir, 0x7F)
+		local op = opcodes[opcode]
 		if not op then
 			self:raisetrap(TrapCauseEnum.IllegalInstruction, ir)
 			return
@@ -1053,6 +1125,9 @@ function CPU.new()
 				end
 			end
 			handler = op.instruction
+		elseif t == "A" then
+			local row = op.instruction[band(bit32.rshift(ir, 12), 0x7)]
+			handler = row and row[bit32.rshift(ir, 27)]
 		else -- I, S, B
 			handler = op.instruction[band(bit32.rshift(ir, 12), 0x7)]
 			-- immediate precode I
@@ -1173,56 +1248,42 @@ function CPU.new()
 	end
 	function self:raisetrap(cause: number, value: number)
 		trapraised = true
-		self.csrregister[0x341] = pc -- mepc
-		self.csrregister[0x342] = cause -- mcause
-		self.csrregister[0x343] = value -- mtval
-
-		--reads the mstatus register gives 0 if it is not created
-		--manage mstatus-------------------------------------------------
-		local mstatus = self.csrregister[0x300] or 0
-		--MIE Machine interupt enable
-		if band(mstatus, 8) ~= 0 then
-			--MIE = 1
-			--set mpie to 1
-			mstatus = bit32.bor(mstatus, 0b10000000)
+		local csr = self.actualcsrregister
+		local priv = PrivilegeMode
+		local ms = csr[0x300 + 1]
+		if priv <= 1 and band(bit32.rshift(csr[0x302 + 1], cause), 1) == 1 then
+			-- trap into S-mode
+			csr[0x141 + 1] = pc -- sepc
+			csr[0x142 + 1] = cause -- scause
+			csr[0x143 + 1] = value -- stval
+			local sie = band(bit32.rshift(ms, 1), 1)
+			ms = band(ms, bit32.bnot(0x122)) -- clear SIE, SPIE, SPP
+			ms = bit32.bor(ms, bit32.lshift(sie, 5), bit32.lshift(priv, 8))
+			csr[0x300 + 1] = ms
+			PrivilegeMode = 1
+			nextpc = band(csr[0x105 + 1], 0xFFFFFFFC) -- stvec
 		else
-			--mpie to 0
-			mstatus = band(mstatus, bit32.bnot(0b10000000))
+			-- trap into M-mode
+			csr[0x341 + 1] = pc -- mepc
+			csr[0x342 + 1] = cause -- mcause
+			csr[0x343 + 1] = value -- mtval
+			local mie = band(bit32.rshift(ms, 3), 1)
+			ms = band(ms, bit32.bnot(0x1888)) -- clear MIE, MPIE, MPP
+			ms = bit32.bor(ms, bit32.lshift(mie, 7), bit32.lshift(priv, 11))
+			csr[0x300 + 1] = ms
+			PrivilegeMode = 3
+			nextpc = band(csr[0x305 + 1], 0xFFFFFFFC) -- mtvec
 		end
-		--turn mie into 0
-		mstatus = band(mstatus, bit32.bnot(8))
-		--MPP
-		--set bit 11 12 to 0
-		mstatus = band(mstatus, bit32.bnot(0b1100000000000))
-		--set bit 11 12 to current privilege mode
-		mstatus = bit32.bor(mstatus, bit32.lshift(self.PrivilegeMode, 11))
-		--save to csr
-		self.csrregister[0x300] = mstatus
-		-----------------------------------------------------------------
-		nextpc = self.csrregister[0x305] -- mtvec
-		self.PrivilegeMode = 3
-		print(
-			"LOAD FAULT DEBUG",
-			"PC:",
-			string.format("%08X", pc),
-			"IR:",
-			string.format("%08x", IR),
-			"rs1:",
-			string.format("%08X", regs[rs1]),
-			"Immediate:",
-			immediate
-		)
-		error(`Trap occured pc:{pc} cause:{cause} value:{value}`)
 	end
 	function self:test()
 		debugprint("BEFORE TRAP")
-		debugprint("Privilege:", self.PrivilegeMode)
+		debugprint("Privilege:", PrivilegeMode)
 		debugprint("mstatus:", string.format("0x%08X", self.csrregister[0x300]))
 
 		self:raisetrap(11, 0)
 
 		debugprint("AFTER TRAP")
-		debugprint("Privilege:", self.PrivilegeMode)
+		debugprint("Privilege:", PrivilegeMode)
 		debugprint("mstatus:", string.format("0x%08X", self.csrregister[0x300]))
 		debugprint("mepc:", string.format("0x%08X", self.csrregister[0x341]))
 		debugprint("mcause:", self.csrregister[0x342])
@@ -1260,7 +1321,6 @@ function CPU.OnLoad()
 			for instruction_offset = 0, programSize - 1, 4 do
 				local instruction = buffer.readu32(program, instruction_offset)
 				local address = PCBASE + instruction_offset
-
 				memory.write(address, 4, instruction, false)
 			end
 
@@ -1272,9 +1332,6 @@ function CPU.OnLoad()
 		local cpu = CPU.new()
 		save.LoadSave()
 		cpu:run()
-		for i = 1, 7 do
-			--cpu:step()
-		end
 	end
 	return
 end
